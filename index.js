@@ -17,6 +17,15 @@ function detectFormat (schem) {
   throw new Error('The schematic does not match a supported format')
 }
 
+function parseFiniteCoord (value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN
+  if (typeof value === 'string' && value.trim() !== '') {
+    const num = Number(value)
+    return Number.isFinite(num) ? num : NaN
+  }
+  return NaN
+}
+
 class Schematic {
   constructor (version, size, offset, palette, blocks) {
     this.version = version
@@ -70,6 +79,9 @@ class Schematic {
     } else {
       stateId = block.stateId ?? (block.type << 4) + block.metadata // <1.13 does not have stateId in Block (mcData or prismarine-block bug)
     }
+    if (oldPaletteIndex !== -1 && stateId === oldStateId && this.blocks[blockIndex] === oldPaletteIndex) {
+      return
+    }
     const removesAll = oldPaletteIndex !== -1 && this.blocks.filter(b => b === oldPaletteIndex).length === 1 && this.blocks.length > 0
     let id
     if (removesAll) {
@@ -77,16 +89,18 @@ class Schematic {
       if (id === -1) {
         // Case 1B
         // Replace the current palette index so we don't have to shift entries around
-        id = this.palette.indexOf(oldStateId)
+        id = oldPaletteIndex
         this.palette[id] = stateId
+        this.blocks[blockIndex] = id
       } else {
         // Case 1A
         // We have to shift all entries in blocks to not leave any holes in the palette
-        const oldIndex = this.palette.indexOf(oldStateId)
+        const oldIndex = oldPaletteIndex
         this.palette.splice(oldIndex, 1)
         for (let i = 0; i < this.blocks.length; i++) {
           if (this.blocks[i] > oldIndex) this.blocks[i] -= 1
         }
+        if (id > oldIndex) id -= 1
         this.blocks[blockIndex] = id
       }
     } else {
@@ -251,17 +265,22 @@ class Schematic {
       console.error(e)
       return null
     }
+    if (!obj || typeof obj !== 'object') {
+      throw new Error('Parsing failed missing attribute version size: x size: y size: z offset: x offset: y offset: z palette blocks ')
+    }
     const { version, size, offset, palette, blocks } = obj
-    const sizeX = Number(size?.x)
-    const sizeY = Number(size?.y)
-    const sizeZ = Number(size?.z)
-    const offsetX = Number(offset?.x)
-    const offsetY = Number(offset?.y)
-    const offsetZ = Number(offset?.z)
-    if (!version || isNaN(sizeX) || isNaN(sizeY) || isNaN(sizeZ) || isNaN(offsetX) || isNaN(offsetY) || isNaN(offsetZ) || !palette || !blocks) {
+    const sizeX = parseFiniteCoord(size?.x)
+    const sizeY = parseFiniteCoord(size?.y)
+    const sizeZ = parseFiniteCoord(size?.z)
+    const offsetX = parseFiniteCoord(offset?.x)
+    const offsetY = parseFiniteCoord(offset?.y)
+    const offsetZ = parseFiniteCoord(offset?.z)
+    const hasPalette = Array.isArray(palette)
+    const hasBlocks = Array.isArray(blocks)
+    if (!version || isNaN(sizeX) || isNaN(sizeY) || isNaN(sizeZ) || isNaN(offsetX) || isNaN(offsetY) || isNaN(offsetZ) || !hasPalette || !hasBlocks) {
       throw new Error('Parsing failed missing attribute ' +
         (!version ? 'version ' : '') + (isNaN(sizeX) ? 'size: x ' : '') + (isNaN(sizeY) ? 'size: y ' : '') + (isNaN(sizeZ) ? 'size: z ' : '') +
-        (isNaN(offsetX) ? 'offset: x ' : '') + (isNaN(offsetY) ? 'offset: y ' : '') + (isNaN(offsetZ) ? 'offset: z ' : '') + (!palette ? 'palette ' : '') + (!blocks ? 'blocks ' : ''))
+        (isNaN(offsetX) ? 'offset: x ' : '') + (isNaN(offsetY) ? 'offset: y ' : '') + (isNaN(offsetZ) ? 'offset: z ' : '') + (!hasPalette ? 'palette ' : '') + (!hasBlocks ? 'blocks ' : ''))
     }
     return new Schematic(version, new Vec3(sizeX, sizeY, sizeZ), new Vec3(offsetX, offsetY, offsetZ), palette, blocks)
   }
