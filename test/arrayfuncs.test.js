@@ -51,6 +51,34 @@ describe('editing test', () => {
     expect(schem.palette.filter(b => !!b).length).toStrictEqual(1)
     expect(schem.blocks.filter(b => !!b).length).toStrictEqual(1)
   })
+
+  test('replacing sole lower-index palette entry with higher-index palette entry and same-state idempotency', () => {
+    const Version = '1.16'
+    const Block = require('prismarine-block')(Version)
+    const mcData = require('minecraft-data')(Version)
+    const stone = Block.fromStateId(mcData.blocksByName.stone.defaultState, 0)
+    const dirt = Block.fromStateId(mcData.blocksByName.dirt.defaultState, 0)
+
+    const schem = new Schematic(
+      Version,
+      new Vec3(2, 1, 1),
+      new Vec3(0, 0, 0),
+      [stone.stateId, dirt.stateId],
+      [0, 1]
+    )
+
+    // Setting a single-occurrence block to its own state must preserve its palette entry
+    schem.setBlock(new Vec3(0, 0, 0), stone)
+    expect(schem.getBlockStateId(new Vec3(0, 0, 0))).toStrictEqual(stone.stateId)
+    expect(schem.palette).toStrictEqual([stone.stateId, dirt.stateId])
+
+    // Replacing sole occurrence of palette[0] (stone) with palette[1] (dirt) must shift target index cleanly
+    schem.setBlock(new Vec3(0, 0, 0), dirt)
+    expect(schem.palette).toStrictEqual([dirt.stateId])
+    expect(schem.blocks).toStrictEqual([0, 0])
+    expect(schem.getBlockStateId(new Vec3(0, 0, 0))).toStrictEqual(dirt.stateId)
+    expect(schem.getBlockStateId(new Vec3(1, 0, 0))).toStrictEqual(dirt.stateId)
+  })
 })
 
 describe('to-fromJSON', () => {
@@ -67,5 +95,23 @@ describe('to-fromJSON', () => {
     expect(schemParsed).not.toBeNull()
     expect(schemParsed.palette.length).toStrictEqual(schem.palette.length)
     expect(schemParsed.blocks.length).toStrictEqual(schem.blocks.length)
+  })
+
+  test('rejects null coordinates and non-array palette or blocks', () => {
+    expect(() => Schematic.fromJSON(JSON.stringify({
+      version: '1.16.4',
+      size: { x: null, y: 1, z: 1 },
+      offset: { x: 0, y: 0, z: 0 },
+      palette: [0],
+      blocks: [0]
+    }))).toThrow(/size: x/)
+
+    expect(() => Schematic.fromJSON(JSON.stringify({
+      version: '1.16.4',
+      size: { x: 1, y: 1, z: 1 },
+      offset: { x: 0, y: 0, z: 0 },
+      palette: 'not-an-array',
+      blocks: [0]
+    }))).toThrow(/palette/)
   })
 })
