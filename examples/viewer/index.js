@@ -1,8 +1,8 @@
-/* global THREE XMLHttpRequest */
+/* global XMLHttpRequest EXAMPLE_VERSION */
 const { WorldView, Viewer } = require('prismarine-viewer/viewer')
 const { Vec3 } = require('vec3')
-global.THREE = require('three')
-require('three/examples/js/controls/OrbitControls')
+const THREE = require('three')
+const { OrbitControls } = require('three/examples/jsm/controls/OrbitControls')
 
 const { Schematic } = require('prismarine-schematic')
 
@@ -18,11 +18,12 @@ function getSchematic (url, cb) {
 
 // load and paste a schematic
 getSchematic('schematics/viking-house1.schematic', async (data) => {
-  const schem = await Schematic.read(Buffer.from(data), '1.16.4')
+  const schem = await Schematic.read(Buffer.from(data), EXAMPLE_VERSION)
 
   const version = schem.version
   const viewDistance = 6
-  const center = new Vec3(0, 90, 0)
+  const origin = new Vec3(0, 60, 0)
+  const center = origin.plus(schem.start()).plus(schem.size.scaled(0.5))
 
   const World = require('prismarine-world')(version)
   const Chunk = require('prismarine-chunk')(version)
@@ -46,7 +47,7 @@ getSchematic('schematics/viking-house1.schematic', async (data) => {
   const world = new World(chunkGenerator)
   const worldView = new WorldView(world, viewDistance, center)
 
-  await schem.paste(world, new Vec3(0, 60, 0))
+  await schem.paste(world, origin)
 
   // Create three.js context, add to page
   const renderer = new THREE.WebGLRenderer()
@@ -58,14 +59,16 @@ getSchematic('schematics/viking-house1.schematic', async (data) => {
   const viewer = new Viewer(renderer)
   viewer.setVersion(version)
   // Attach controls to viewer
-  const controls = new THREE.OrbitControls(viewer.camera, renderer.domElement)
+  const controls = new OrbitControls(viewer.camera, renderer.domElement)
 
   // Link WorldView and Viewer
   viewer.listen(worldView)
   // Initialize viewer, load chunks
   worldView.init(center)
 
-  viewer.camera.position.set(center.x, center.y, center.z)
+  const distance = Math.max(schem.size.x, schem.size.y, schem.size.z)
+  viewer.camera.position.set(center.x + distance, center.y + distance * 0.7, center.z + distance)
+  controls.target.set(center.x, center.y, center.z)
   controls.update()
 
   // Browser animation loop
