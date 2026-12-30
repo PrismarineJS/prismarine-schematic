@@ -110,6 +110,33 @@ describe('schematic formats', () => {
     expect(v2.getBlock(v2.start()).getProperties()).toMatchObject({ delay: '4', locked: true, powered: true })
   })
 
+  test.each([
+    { version: '1.13.2', dataVersion: 1631, log: 'stripped_oak_log' },
+    { version: '1.21.4', dataVersion: 4189, log: 'pale_oak_log' }
+  ])('round-trips Sponge v2 block states in Minecraft $version', async ({ version, dataVersion, log }) => {
+    const size = new Vec3(2, 1, 1)
+    const offset = new Vec3(-3, 4, 2)
+    const buffer = makeOldSponge({
+      formatVersion: 2,
+      dataVersion,
+      palette: { [`minecraft:${log}[axis=z]`]: 0, 'minecraft:stone': 1 },
+      blocks: [1, 0],
+      size: [size.x, size.y, size.z],
+      offset: [offset.x, offset.y, offset.z]
+    })
+
+    const schematic = await Schematic.read(buffer, null, 'sponge.2')
+    const roundTripped = await Schematic.read(await schematic.write(), null, 'sponge.2')
+
+    expect(roundTripped.version).toBe(version)
+    expect(roundTripped.size).toStrictEqual(size)
+    expect(roundTripped.offset).toStrictEqual(offset)
+    expect(roundTripped.getBlock(offset).name).toBe('stone')
+    const logBlock = roundTripped.getBlock(offset.offset(1, 0, 0))
+    expect(logBlock.name).toBe(log)
+    expect(logBlock.getProperties()).toMatchObject({ axis: 'z' })
+  })
+
   test('reads Sponge v3 block data and offset', async () => {
     const buffer = makeV3({
       palette: {
